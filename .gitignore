@@ -1,6 +1,6 @@
 # Dependencies
 **/node_modules/
-
+.vscode/
 # Frontend build output
 **/dist/
 **/.vite/

@@ -8,6 +8,7 @@ import org.example.erpbackend.repository.CustomerRepository;
 import org.example.erpbackend.repository.EmployeeRepository;
 import org.example.erpbackend.repository.InvoiceRepository;
 import org.example.erpbackend.repository.ProductRepository;
+import org.example.erpbackend.repository.SupplierRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,6 +24,7 @@ public class DashboardController {
 
     private final CustomerRepository customerRepository;
     private final ProductRepository productRepository;
+    private final SupplierRepository supplierRepository;
     private final EmployeeRepository employeeRepository;
     private final InvoiceRepository invoiceRepository;
 
@@ -35,6 +37,8 @@ public class DashboardController {
         
         stats.put("totalProducts", productRepository.count());
         stats.put("lowStockCount", productRepository.countLowStockProducts());
+
+        stats.put("totalSuppliers", supplierRepository.count());
         
         stats.put("totalEmployees", employeeRepository.count());
         stats.put("activeEmployees", employeeRepository.countByStatus(Employee.Status.ACTIVE));

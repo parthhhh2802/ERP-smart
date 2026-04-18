@@ -43,6 +43,7 @@ public class SupplierController {
             s.setName(supplierDetails.getName());
             s.setEmail(supplierDetails.getEmail());
             s.setPhone(supplierDetails.getPhone());
+            s.setCompany(supplierDetails.getCompany());
             s.setAddress(supplierDetails.getAddress());
             s.setContactPerson(supplierDetails.getContactPerson());
             s.setStatus(supplierDetails.getStatus());

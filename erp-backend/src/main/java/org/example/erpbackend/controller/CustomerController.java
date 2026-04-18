@@ -48,6 +48,7 @@ public class CustomerController {
             customer.setName(customerDetails.getName());
             customer.setEmail(customerDetails.getEmail());
             customer.setPhone(customerDetails.getPhone());
+            customer.setCompany(customerDetails.getCompany());
             customer.setAddress(customerDetails.getAddress());
             customer.setCity(customerDetails.getCity());
             customer.setCountry(customerDetails.getCountry());

@@ -49,10 +49,18 @@ public class AuthController {
             return ResponseEntity.badRequest().build();
         }
 
+                User.Role effectiveRole;
+                if (request.role() != null) {
+                        effectiveRole = request.role();
+                } else {
+                        // Match the frontend UX: first user becomes admin, others default to staff.
+                        effectiveRole = userRepository.count() == 0 ? User.Role.ADMIN : User.Role.STAFF;
+                }
+
         User user = User.builder()
                 .email(request.email())
                 .password(passwordEncoder.encode(request.password()))
-                .role(request.role() != null ? request.role() : User.Role.STAFF)
+                                .role(effectiveRole)
                 .build();
         userRepository.save(user);
 

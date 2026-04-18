@@ -28,7 +28,7 @@ public class Invoice {
     private String invoiceNumber;
     
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "customer_id", nullable = false)
+    @JoinColumn(name = "customer_id")
     @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
     private Customer customer;
     
@@ -39,6 +39,9 @@ public class Invoice {
     private BigDecimal taxRate;
     private BigDecimal taxAmount;
     private BigDecimal total;
+
+    @Column(columnDefinition = "TEXT")
+    private String notes;
     
     @Enumerated(EnumType.STRING)
     @Builder.Default

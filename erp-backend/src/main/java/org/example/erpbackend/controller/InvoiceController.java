@@ -32,6 +32,16 @@ public class InvoiceController {
     public record InvoiceItemRequest(Long productId, Integer quantity) {}
     public record InvoiceRequest(Long customerId, LocalDate issueDate, LocalDate dueDate, BigDecimal taxRate, List<InvoiceItemRequest> items) {}
 
+        // Matches the existing frontend CRUD form (no line items, optional customer)
+        public record SimpleInvoiceRequest(
+            String invoiceNumber,
+            String status,
+            BigDecimal total,
+            LocalDate issueDate,
+            LocalDate dueDate,
+            String notes
+        ) {}
+
     @GetMapping
     public ResponseEntity<Page<Invoice>> getAll(
             @RequestParam(defaultValue = "0") int page,
@@ -86,6 +96,53 @@ public class InvoiceController {
         return ResponseEntity.status(HttpStatus.CREATED).body(invoiceRepository.save(invoice));
     }
 
+    @PostMapping("/simple")
+    public ResponseEntity<Invoice> createSimple(@RequestBody SimpleInvoiceRequest request) {
+        BigDecimal total = request.total() != null ? request.total() : BigDecimal.ZERO;
+        LocalDate issueDate = request.issueDate() != null ? request.issueDate() : LocalDate.now();
+
+        Invoice invoice = Invoice.builder()
+                .invoiceNumber(request.invoiceNumber())
+                .customer(null)
+                .issueDate(issueDate)
+                .dueDate(request.dueDate())
+                .subtotal(total)
+                .taxRate(BigDecimal.ZERO)
+                .taxAmount(BigDecimal.ZERO)
+                .total(total)
+                .notes(request.notes())
+                .build();
+
+        if (request.status() != null && !request.status().isBlank()) {
+            invoice.setStatus(parseStatus(request.status()));
+        }
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(invoiceRepository.save(invoice));
+    }
+
+    @PutMapping("/{id}/simple")
+    public ResponseEntity<Invoice> updateSimple(@PathVariable Long id, @RequestBody SimpleInvoiceRequest request) {
+        return invoiceRepository.findById(id).map(invoice -> {
+            invoice.setInvoiceNumber(request.invoiceNumber());
+            invoice.setIssueDate(request.issueDate());
+            invoice.setDueDate(request.dueDate());
+            invoice.setNotes(request.notes());
+
+            if (request.total() != null) {
+                invoice.setSubtotal(request.total());
+                invoice.setTaxRate(BigDecimal.ZERO);
+                invoice.setTaxAmount(BigDecimal.ZERO);
+                invoice.setTotal(request.total());
+            }
+
+            if (request.status() != null && !request.status().isBlank()) {
+                invoice.setStatus(parseStatus(request.status()));
+            }
+
+            return ResponseEntity.ok(invoiceRepository.save(invoice));
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
     @PatchMapping("/{id}/status")
     public ResponseEntity<Invoice> updateStatus(@PathVariable Long id, @RequestBody Map<String, String> request) {
         return invoiceRepository.findById(id).map(invoice -> {
@@ -96,6 +153,13 @@ public class InvoiceController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        if (!invoiceRepository.existsById(id)) return ResponseEntity.notFound().build();
+        invoiceRepository.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/stats")
     public ResponseEntity<Map<String, Long>> getStats() {
         List<Object[]> stats = invoiceRepository.countByStatus();
@@ -104,5 +168,17 @@ public class InvoiceController {
             response.put(((Invoice.Status) stat[0]).name(), (Long) stat[1]);
         }
         return ResponseEntity.ok(response);
+    }
+
+    private Invoice.Status parseStatus(String status) {
+        String v = status.trim().toUpperCase();
+        return switch (v) {
+            case "DRAFT" -> Invoice.Status.DRAFT;
+            case "SENT" -> Invoice.Status.SENT;
+            case "PAID" -> Invoice.Status.PAID;
+            case "OVERDUE" -> Invoice.Status.OVERDUE;
+            case "CANCELLED" -> Invoice.Status.CANCELLED;
+            default -> Invoice.Status.DRAFT;
+        };
     }
 }
