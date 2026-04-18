@@ -32,14 +32,15 @@ public class InvoiceController {
     public record InvoiceItemRequest(Long productId, Integer quantity) {}
     public record InvoiceRequest(Long customerId, LocalDate issueDate, LocalDate dueDate, BigDecimal taxRate, List<InvoiceItemRequest> items) {}
 
-        // Matches the existing frontend CRUD form (no line items, optional customer)
+        // Matches the existing frontend CRUD form (no line items)
         public record SimpleInvoiceRequest(
             String invoiceNumber,
             String status,
             BigDecimal total,
             LocalDate issueDate,
             LocalDate dueDate,
-            String notes
+            String notes,
+            Long customerId
         ) {}
 
     @GetMapping
@@ -97,13 +98,27 @@ public class InvoiceController {
     }
 
     @PostMapping("/simple")
-    public ResponseEntity<Invoice> createSimple(@RequestBody SimpleInvoiceRequest request) {
+    public ResponseEntity<?> createSimple(@RequestBody SimpleInvoiceRequest request) {
         BigDecimal total = request.total() != null ? request.total() : BigDecimal.ZERO;
         LocalDate issueDate = request.issueDate() != null ? request.issueDate() : LocalDate.now();
 
+        String invoiceNumber = request.invoiceNumber();
+        if (invoiceNumber != null && invoiceNumber.isBlank()) {
+            invoiceNumber = null;
+        }
+
+        if (request.customerId() == null) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", "customerId is required"));
+        }
+
+        Customer customer = customerRepository.findById(request.customerId()).orElse(null);
+        if (customer == null) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", "Invalid customerId"));
+        }
+
         Invoice invoice = Invoice.builder()
-                .invoiceNumber(request.invoiceNumber())
-                .customer(null)
+                .invoiceNumber(invoiceNumber)
+                .customer(customer)
                 .issueDate(issueDate)
                 .dueDate(request.dueDate())
                 .subtotal(total)
@@ -121,9 +136,20 @@ public class InvoiceController {
     }
 
     @PutMapping("/{id}/simple")
-    public ResponseEntity<Invoice> updateSimple(@PathVariable Long id, @RequestBody SimpleInvoiceRequest request) {
+    public ResponseEntity<?> updateSimple(@PathVariable Long id, @RequestBody SimpleInvoiceRequest request) {
         return invoiceRepository.findById(id).map(invoice -> {
-            invoice.setInvoiceNumber(request.invoiceNumber());
+            if (request.invoiceNumber() != null && !request.invoiceNumber().isBlank()) {
+                invoice.setInvoiceNumber(request.invoiceNumber());
+            }
+
+            if (request.customerId() != null) {
+                Customer customer = customerRepository.findById(request.customerId()).orElse(null);
+                if (customer == null) {
+                    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", "Invalid customerId"));
+                }
+                invoice.setCustomer(customer);
+            }
+
             invoice.setIssueDate(request.issueDate());
             invoice.setDueDate(request.dueDate());
             invoice.setNotes(request.notes());

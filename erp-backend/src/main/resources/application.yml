@@ -1,5 +1,12 @@
 server:
-  port: 8090
+  port: 8091
+
+app:
+  bootstrap-admin:
+    # If set, backend will create this admin user on startup (only if it doesn't already exist).
+    # Recommended: set via environment variables instead of committing secrets.
+    email: ${BOOTSTRAP_ADMIN_EMAIL:"admin@123.com"}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:admin#123}
 spring:
   application:
     name: erp-backend
@@ -19,3 +26,7 @@ spring:
 jwt:
   secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
   expiration: 86400000
+
+logging:
+  level:
+    org.springframework.security: DEBUG

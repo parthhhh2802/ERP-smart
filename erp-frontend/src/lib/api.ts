@@ -34,7 +34,8 @@ export function clearAuth() {
 function getApiBaseUrl() {
   // Prefer relative URLs (same-origin) unless explicitly configured.
   const base = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL;
-  const effective = base && base.trim().length > 0 ? base : "http://localhost:8090";
+  // Backend default port is 8091 (see erp-backend/src/main/resources/application.yml).
+  const effective = base && base.trim().length > 0 ? base : "http://localhost:8091";
   return effective.replace(/\/$/, "");
 }
 
@@ -68,23 +69,28 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     headers.set("Authorization", `Bearer ${auth.token}`);
   }
 
-  const res = await fetch(url, {
-    ...init,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...init,
+      headers,
+    });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Network error";
+    throw new ApiError(msg || "Network error", 0, null);
+  }
 
   const contentType = res.headers.get("content-type") ?? "";
   const isJson = contentType.includes("application/json");
   const body = isJson ? await res.json().catch(() => null) : await res.text().catch(() => null);
 
   if (!res.ok) {
-    const message =
-      typeof body === "string" && body
-        ? body
-        : (body as { message?: string } | null)?.message || res.statusText;
+    const messageFromBody =
+      typeof body === "string" && body ? body : (body as { message?: string } | null)?.message;
+    const message = messageFromBody || res.statusText || `HTTP ${res.status}`;
 
     if (res.status === 401) {
-      // Token expired/invalid. Keep behavior predictable and let AppShell redirect.
+      // Token missing/expired/invalid.
       clearAuth();
       if (typeof window !== "undefined" && window.location?.pathname !== "/auth") {
         window.location.href = "/auth";

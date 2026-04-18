@@ -7,7 +7,9 @@ import lombok.RequiredArgsConstructor;
 import org.example.erpbackend.entity.User;
 import org.example.erpbackend.repository.UserRepository;
 import org.example.erpbackend.security.JwtUtil;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -43,10 +45,13 @@ public class AuthController {
             User.Role role
     ) {}
 
+    public record ErrorResponse(String message) {}
+
     @PostMapping("/register")
-    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
+        public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
         if (userRepository.findByEmail(request.email()).isPresent()) {
-            return ResponseEntity.badRequest().build();
+                        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                                        .body(new ErrorResponse("Email is already registered"));
         }
 
                 User.Role effectiveRole;
@@ -64,22 +69,65 @@ public class AuthController {
                 .build();
         userRepository.save(user);
 
-        UserDetails userDetails = userDetailsService.loadUserByUsername(user.getEmail());
+        // Build UserDetails directly to avoid a re-query that can fail before flush/commit.
+        UserDetails userDetails = org.springframework.security.core.userdetails.User.builder()
+                .username(user.getEmail())
+                .password(user.getPassword())
+                .roles(user.getRole().name())
+                .build();
         String token = jwtUtil.generateToken(userDetails);
 
         return ResponseEntity.status(201).body(new AuthResponse(token, user.getEmail(), user.getRole()));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-        authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.email(), request.password())
-        );
+    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
+        try {
+            authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.email(), request.password())
+            );
+        } catch (BadCredentialsException ex) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(new ErrorResponse("Invalid email or password"));
+        }
 
-        User user = userRepository.findByEmail(request.email()).orElseThrow();
-        UserDetails userDetails = userDetailsService.loadUserByUsername(user.getEmail());
+        User user = userRepository
+                .findByEmail(request.email())
+                .orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
+
+        // Same approach as register: token subject is username (email), so no DB round-trip needed.
+        UserDetails userDetails = org.springframework.security.core.userdetails.User.builder()
+                .username(user.getEmail())
+                .password(user.getPassword())
+                .roles(user.getRole().name())
+                .build();
         String token = jwtUtil.generateToken(userDetails);
 
         return ResponseEntity.ok(new AuthResponse(token, user.getEmail(), user.getRole()));
     }
+
+        @PostMapping("/admin/login")
+        public ResponseEntity<?> adminLogin(@Valid @RequestBody LoginRequest request) {
+                ResponseEntity<?> loginResponse = login(request);
+                if (!loginResponse.getStatusCode().is2xxSuccessful()) return loginResponse;
+
+                User user = userRepository
+                                .findByEmail(request.email())
+                                .orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
+
+                if (user.getRole() != User.Role.ADMIN) {
+                        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                                        .body(new ErrorResponse("Admin access required"));
+                }
+
+                // Issue token again to ensure response is consistent even if login() implementation changes later.
+                UserDetails userDetails = org.springframework.security.core.userdetails.User.builder()
+                                .username(user.getEmail())
+                                .password(user.getPassword())
+                                .roles(user.getRole().name())
+                                .build();
+                String token = jwtUtil.generateToken(userDetails);
+
+                return ResponseEntity.ok(new AuthResponse(token, user.getEmail(), user.getRole()));
+        }
 }

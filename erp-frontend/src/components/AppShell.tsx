@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, type ReactNode } from "react";
 import {
   LayoutDashboard,
@@ -27,7 +27,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!loading && !user) navigate({ to: "/auth" });
+    if (!loading && !user) navigate("/auth");
   }, [loading, user, navigate]);
 
   if (loading || !user) {
